@@ -1,18 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import RichTextRenderer from "@/components/shared/RichTextRenderer";
+import type { ResolvedFaqGroup } from "@/lib/content/types";
 
-export interface FaqItem {
-  question: string;
-  answer: React.ReactNode;
-}
-
-export interface FaqSection {
-  title: string;
-  items: FaqItem[];
-}
-
-export default function FaqAccordion({ sections }: { sections: FaqSection[] }) {
+export default function FaqAccordion({ sections }: { sections: ResolvedFaqGroup[] }) {
   const [openItems, setOpenItems] = useState<Record<string, boolean>>({});
 
   const toggleItem = (key: string) => {
@@ -22,29 +14,36 @@ export default function FaqAccordion({ sections }: { sections: FaqSection[] }) {
     }));
   };
 
+  if (sections.length === 0) {
+    return (
+      <div className="rounded-2xl border border-dashed border-neutral-300 bg-white p-8 text-center text-sm text-neutral-600">
+        No frequently asked questions are published yet.
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-10 sm:gap-12">
-      {sections.map((section, sIdx) => (
-        <section key={section.title} className="flex flex-col gap-4">
+      {sections.map((section) => (
+        <section key={section.id} className="flex flex-col gap-4">
           <h2 className="font-display text-xl sm:text-2xl font-bold text-brand-dark pb-2 border-b border-black/10">
             {section.title}
           </h2>
           <div className="flex flex-col gap-3">
-            {section.items.map((item, iIdx) => {
-              const itemKey = `${sIdx}-${iIdx}`;
-              const isOpen = !!openItems[itemKey];
+            {section.items.map((item) => {
+              const isOpen = !!openItems[item.id];
 
               return (
                 <div
-                  key={itemKey}
+                  key={item.id}
                   className="rounded-xl border border-neutral-200/80 bg-white transition-all duration-200 hover:border-brand-orange/40 overflow-hidden shadow-xs"
                 >
                   <button
                     type="button"
-                    onClick={() => toggleItem(itemKey)}
+                    onClick={() => toggleItem(item.id)}
                     aria-expanded={isOpen}
-                    aria-controls={`faq-answer-${itemKey}`}
-                    id={`faq-question-${itemKey}`}
+                    aria-controls={`faq-answer-${item.id}`}
+                    id={`faq-question-${item.id}`}
                     className="flex w-full items-center justify-between gap-4 p-4 sm:p-5 text-left font-display text-base sm:text-lg font-semibold text-brand-dark transition-colors hover:text-brand-orange focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange"
                   >
                     <span>{item.question}</span>
@@ -67,12 +66,12 @@ export default function FaqAccordion({ sections }: { sections: FaqSection[] }) {
                   </button>
                   {isOpen && (
                     <div
-                      id={`faq-answer-${itemKey}`}
+                      id={`faq-answer-${item.id}`}
                       role="region"
-                      aria-labelledby={`faq-question-${itemKey}`}
+                      aria-labelledby={`faq-question-${item.id}`}
                       className="border-t border-neutral-100 px-4 sm:px-5 pb-5 pt-3 text-sm sm:text-base leading-relaxed text-neutral-700 bg-neutral-50/40"
                     >
-                      {item.answer}
+                      <RichTextRenderer blocks={item.blocks} />
                     </div>
                   )}
                 </div>

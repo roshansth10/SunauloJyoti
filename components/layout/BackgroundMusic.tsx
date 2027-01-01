@@ -2,11 +2,20 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 
-export default function BackgroundMusic() {
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isReady, setIsReady] = useState(false);
+interface BackgroundMusicProps {
+  audioUrl?: string;
+  buttonLabel?: string;
+  skipPreloader?: boolean;
+}
 
-  // Web Audio API refs for seamless, gapless looping
+export default function BackgroundMusic({
+  audioUrl = "/Music/ambient-passing.mp3",
+  buttonLabel = "Music",
+  skipPreloader = false,
+}: BackgroundMusicProps) {
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isReady, setIsReady] = useState(skipPreloader);
+
   const audioCtxRef = useRef<AudioContext | null>(null);
   const audioBufferRef = useRef<AudioBuffer | null>(null);
   const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
@@ -14,11 +23,56 @@ export default function BackgroundMusic() {
   const isWebAudioLoadedRef = useRef(false);
   const shouldPlayOnLoadRef = useRef(false);
 
-  // Fallback HTML5 Audio element ref
   const fallbackAudioRef = useRef<HTMLAudioElement>(null);
-  const fadeIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const fadeIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Initialize Web Audio Context and load ambient-passing.mp3
+  const playWebAudio = useCallback((withGentleRamp = true) => {
+    const ctx = audioCtxRef.current;
+    const buffer = audioBufferRef.current;
+    const gainNode = gainNodeRef.current;
+
+    if (!ctx || !buffer || !gainNode) return false;
+
+    try {
+      if (ctx.state === "suspended") {
+        ctx.resume();
+      }
+
+      if (sourceNodeRef.current) {
+        try {
+          sourceNodeRef.current.stop();
+          sourceNodeRef.current.disconnect();
+        } catch {
+          // ignore already stopped
+        }
+        sourceNodeRef.current = null;
+      }
+
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      source.connect(gainNode);
+
+      const now = ctx.currentTime;
+      gainNode.gain.cancelScheduledValues(now);
+
+      if (withGentleRamp) {
+        gainNode.gain.setValueAtTime(0, now);
+        gainNode.gain.linearRampToValueAtTime(1.0, now + 2.0);
+      } else {
+        gainNode.gain.setValueAtTime(1.0, now);
+      }
+
+      source.start(0);
+      sourceNodeRef.current = source;
+      setIsPlaying(true);
+      return true;
+    } catch (err) {
+      console.warn("Error starting Web Audio source:", err);
+      return false;
+    }
+  }, []);
+
   const initWebAudio = useCallback(async () => {
     if (typeof window === "undefined") return;
 
@@ -43,13 +97,12 @@ export default function BackgroundMusic() {
       }
 
       if (!audioBufferRef.current && !isWebAudioLoadedRef.current) {
-        const res = await fetch("/Music/ambient-passing.mp3");
+        const res = await fetch(audioUrl);
         const arrayBuffer = await res.arrayBuffer();
         const decodedBuffer = await audioCtxRef.current.decodeAudioData(arrayBuffer);
         audioBufferRef.current = decodedBuffer;
         isWebAudioLoadedRef.current = true;
 
-        // If music was requested while loading buffer, start now
         if (shouldPlayOnLoadRef.current) {
           shouldPlayOnLoadRef.current = false;
           playWebAudio(true);
@@ -58,56 +111,7 @@ export default function BackgroundMusic() {
     } catch (err) {
       console.warn("Web Audio API init / decode failed, falling back to HTML5 audio:", err);
     }
-  }, []);
-
-  // Web Audio playback with sample-accurate seamless looping
-  const playWebAudio = (withGentleRamp = true) => {
-    const ctx = audioCtxRef.current;
-    const buffer = audioBufferRef.current;
-    const gainNode = gainNodeRef.current;
-
-    if (!ctx || !buffer || !gainNode) return false;
-
-    try {
-      if (ctx.state === "suspended") {
-        ctx.resume();
-      }
-
-      // Stop previous source if playing
-      if (sourceNodeRef.current) {
-        try {
-          sourceNodeRef.current.stop();
-          sourceNodeRef.current.disconnect();
-        } catch {
-          // ignore already stopped
-        }
-        sourceNodeRef.current = null;
-      }
-
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.loop = true; // 100% gapless, sample-accurate loop
-      source.connect(gainNode);
-
-      const now = ctx.currentTime;
-      gainNode.gain.cancelScheduledValues(now);
-
-      if (withGentleRamp) {
-        gainNode.gain.setValueAtTime(0, now);
-        gainNode.gain.linearRampToValueAtTime(1.0, now + 2.0); // smooth 2s ramp
-      } else {
-        gainNode.gain.setValueAtTime(1.0, now);
-      }
-
-      source.start(0);
-      sourceNodeRef.current = source;
-      setIsPlaying(true);
-      return true;
-    } catch (err) {
-      console.warn("Error starting Web Audio source:", err);
-      return false;
-    }
-  };
+  }, [audioUrl, playWebAudio]);
 
   const stopWebAudio = () => {
     const ctx = audioCtxRef.current;
@@ -136,8 +140,7 @@ export default function BackgroundMusic() {
     setIsPlaying(false);
   };
 
-  // Fallback playback via HTML5 Audio element
-  const playFallbackAudio = (withGentleRamp = true) => {
+  const playFallbackAudio = useCallback((withGentleRamp = true) => {
     const audio = fallbackAudioRef.current;
     if (!audio) return;
 
@@ -182,7 +185,7 @@ export default function BackgroundMusic() {
           });
       }
     }
-  };
+  }, []);
 
   const stopFallbackAudio = () => {
     const audio = fallbackAudioRef.current;
@@ -193,22 +196,21 @@ export default function BackgroundMusic() {
     setIsPlaying(false);
   };
 
-  // Unified start/stop controllers
-  const startMusic = (withGentleRamp = true) => {
-    // If Web Audio buffer is ready, use high-fidelity seamless engine
-    if (isWebAudioLoadedRef.current && audioBufferRef.current) {
-      const ok = playWebAudio(withGentleRamp);
-      if (ok) return;
-    }
+  const startMusic = useCallback(
+    (withGentleRamp = true) => {
+      if (isWebAudioLoadedRef.current && audioBufferRef.current) {
+        const ok = playWebAudio(withGentleRamp);
+        if (ok) return;
+      }
 
-    // If Web Audio is currently fetching/decoding, flag to start as soon as it's decoded
-    if (audioCtxRef.current && !isWebAudioLoadedRef.current) {
-      shouldPlayOnLoadRef.current = true;
-    }
+      if (audioCtxRef.current && !isWebAudioLoadedRef.current) {
+        shouldPlayOnLoadRef.current = true;
+      }
 
-    // Also start fallback HTML5 audio in parallel if Web Audio isn't ready
-    playFallbackAudio(withGentleRamp);
-  };
+      playFallbackAudio(withGentleRamp);
+    },
+    [playFallbackAudio, playWebAudio]
+  );
 
   const stopMusic = () => {
     shouldPlayOnLoadRef.current = false;
@@ -216,19 +218,16 @@ export default function BackgroundMusic() {
     stopFallbackAudio();
   };
 
-  // Toggle button handler
   const toggleMusic = () => {
     if (isPlaying) {
       stopMusic();
     } else {
-      // Ensure audio context is initialized / resumed on user click
       initWebAudio();
-      startMusic(false); // Immediate full-volume ON when user manually clicks toggle
+      startMusic(false);
     }
   };
 
   useEffect(() => {
-    // Preload audio and initialize AudioContext on user first interaction in preloader
     const handleExperienceSelected = (e: Event) => {
       const customEvent = e as CustomEvent<{ withSound?: boolean }>;
       if (customEvent.detail?.withSound !== false) {
@@ -239,7 +238,6 @@ export default function BackgroundMusic() {
       }
     };
 
-    // When preloader finishes, begin seamless background ambient music
     const handlePreloaderFinished = (e: Event) => {
       const customEvent = e as CustomEvent<{ withSound?: boolean }>;
       const shouldPlayWithSound = customEvent.detail?.withSound !== false;
@@ -274,35 +272,27 @@ export default function BackgroundMusic() {
         }
       }
     };
-  }, [initWebAudio]);
+  }, [initWebAudio, startMusic]);
 
   return (
     <>
-      {/* Fallback hidden HTML5 audio element pointing to ambient-passing.mp3 */}
-      <audio
-        ref={fallbackAudioRef}
-        loop
-        preload="auto"
-        aria-hidden="true"
-      >
-        <source src="/Music/ambient-passing.mp3" type="audio/mpeg" />
+      <audio ref={fallbackAudioRef} loop preload="auto" aria-hidden="true">
+        <source src={audioUrl} type="audio/mpeg" />
       </audio>
 
-      {/* Floating Music Toggle (ON / OFF) at bottom-left */}
       {isReady && (
         <div className="fixed bottom-5 left-4 sm:left-5 z-40 select-none animate-preloader-in">
           <button
             onClick={toggleMusic}
             type="button"
             aria-label={isPlaying ? "Turn background music OFF" : "Turn background music ON"}
-            title={isPlaying ? "Music: ON (Click to turn OFF)" : "Music: OFF (Click to turn ON)"}
+            title={isPlaying ? `${buttonLabel}: ON (Click to turn OFF)` : `${buttonLabel}: OFF (Click to turn ON)`}
             className={`group flex items-center gap-2 sm:gap-2.5 px-3 sm:px-3.5 py-2 rounded-full backdrop-blur-md shadow-lg transition-all duration-300 cursor-pointer active:scale-95 ${
               isPlaying
                 ? "bg-black/80 border border-amber-500/70 hover:border-amber-400 text-white shadow-amber-900/40 ring-1 ring-amber-500/30"
                 : "bg-black/65 border border-white/20 hover:border-white/40 text-stone-300 hover:text-white"
             }`}
           >
-            {/* Visual Equalizer when ON / Muted Speaker when OFF */}
             {isPlaying ? (
               <div className="flex items-end gap-0.5 h-3.5 w-3.5 py-0.5" aria-hidden="true">
                 <span className="w-1 bg-amber-400 rounded-full animate-bounce [animation-duration:700ms]" style={{ height: "60%" }} />
@@ -316,9 +306,8 @@ export default function BackgroundMusic() {
               </svg>
             )}
 
-            {/* Clear Toggle ON / OFF Label */}
             <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide">
-              <span>Music:</span>
+              <span>{buttonLabel}:</span>
               <span className={isPlaying ? "text-amber-400 font-bold" : "text-stone-400"}>
                 {isPlaying ? "ON" : "OFF"}
               </span>

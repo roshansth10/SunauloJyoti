@@ -1,51 +1,15 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import type { ProductionProcessData } from "@/lib/content/types";
 
 gsap.registerPlugin(ScrollTrigger);
 
-const STEPS = [
-  {
-    title: "Ingredient Selection",
-    description:
-      "Carefully sourcing 100% natural raw spices from trusted regional suppliers.",
-    image: "/images/about1.jpeg",
-    side: "left",
-  },
-  {
-    title: "Cleaning & Sorting",
-    description:
-      "Raw spices are thoroughly cleaned to remove impurities and sorted for quality.",
-    image: "/images/about2.jpeg",
-    side: "right",
-  },
-  {
-    title: "Roasting & Grinding",
-    description:
-      "Selected spices are roasted and finely ground using traditional methods for rich flavor.",
-    image: "/images/about3.jpeg",
-    side: "left",
-  },
-  {
-    title: "Quality Assurance",
-    description: "Each batch undergoes strict quality testing.",
-    image: "/images/about4.jpeg",
-    side: "right",
-  },
-  {
-    title: "Packaging & Delivery",
-    description: "Sealed for freshness and delivered to stores.",
-    image: "/images/about5.jpeg",
-    side: "left",
-  },
-];
-
 type Pt = { x: number; y: number };
 
-// Position of an element inside `root` (ignores GSAP transforms, so it's stable)
 function posWithin(el: HTMLElement, root: HTMLElement): Pt {
   let x = 0;
   let y = 0;
@@ -58,8 +22,8 @@ function posWithin(el: HTMLElement, root: HTMLElement): Pt {
   return { x, y };
 }
 
-// Smooth curve through the points: leaves each point sideways, enters the next one downward
 function buildPath(pts: Pt[]) {
+  if (pts.length === 0) return "";
   let d = `M ${pts[0].x} ${pts[0].y}`;
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1];
@@ -71,15 +35,25 @@ function buildPath(pts: Pt[]) {
   return d;
 }
 
-export default function ProductionProcess() {
-  const stepsRef = useRef<HTMLDivElement>(null); // the `relative` container around line + steps
+export default function ProductionProcess({ data }: { data: ProductionProcessData }) {
+  const stepsRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const revealRef = useRef<SVGPathElement>(null); // mask path that "draws" the line
-  const trackRef = useRef<SVGPathElement>(null); // faint full dotted route
-  const progressRef = useRef<SVGPathElement>(null); // saffron dotted line (revealed by the mask)
-  const dotRef = useRef<HTMLDivElement>(null); // glowing dot at the tip of the line
-  const homeRef = useRef<HTMLDivElement>(null); // the Home badge (where the line ends)
-  const circleRefs = useRef<(HTMLDivElement | null)[]>([]); // the 5 step images
+  const revealRef = useRef<SVGPathElement>(null);
+  const trackRef = useRef<SVGPathElement>(null);
+  const progressRef = useRef<SVGPathElement>(null);
+  const dotRef = useRef<HTMLDivElement>(null);
+  const homeRef = useRef<HTMLDivElement>(null);
+  const circleRefs = useRef<(HTMLDivElement | null)[]>([]);
+
+  const steps = useMemo(() => data.steps ?? [], [data.steps]);
+  const stepsKey = useMemo(
+    () => steps.map((s) => `${s.id}:${s.title}:${s.description.length}`).join("|"),
+    [steps]
+  );
+
+  useEffect(() => {
+    circleRefs.current = circleRefs.current.slice(0, steps.length);
+  }, [steps.length]);
 
   useEffect(() => {
     const container = stepsRef.current;
@@ -89,9 +63,10 @@ export default function ProductionProcess() {
     const progress = progressRef.current;
     const dot = dotRef.current;
     const home = homeRef.current;
-    const circles = circleRefs.current.filter(
-      (el): el is HTMLDivElement => el !== null,
-    );
+    const circles = circleRefs.current
+      .slice(0, steps.length)
+      .filter((el): el is HTMLDivElement => el !== null);
+
     if (
       !container ||
       !svg ||
@@ -101,24 +76,21 @@ export default function ProductionProcess() {
       !dot ||
       !home ||
       circles.length === 0
-    )
+    ) {
       return;
+    }
 
     let len = 1;
     let thresholds: number[] = [];
     const state = { p: 0 };
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    // Move the dot to a point along the path (progress 0–1)
     const placeDot = (p: number) => {
-      const pt = reveal.getPointAtLength(len * p);
+      if (len <= 0) return;
+      const pt = reveal.getPointAtLength(Math.min(len, Math.max(0, len * p)));
       gsap.set(dot, { x: pt.x, y: pt.y });
     };
 
-    // Progress (0–1) at which the line reaches a given y. The path only moves
-    // downward, so a binary search works.
     const progressAtY = (y: number) => {
       let lo = 0;
       let hi = 1;
@@ -130,11 +102,10 @@ export default function ProductionProcess() {
       return hi;
     };
 
-    // Build the line from the REAL positions of the circles and the Home badge,
-    // so it connects them exactly on every screen size and ends at Home.
     const rebuild = () => {
       const W = container.clientWidth;
       const H = container.clientHeight;
+      if (W <= 0 || H <= 0) return;
       svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
 
       const pts: Pt[] = circles.map((el) => {
@@ -142,20 +113,19 @@ export default function ProductionProcess() {
         return { x: o.x + el.offsetWidth / 2, y: o.y + el.offsetHeight / 2 };
       });
       const h = posWithin(home, container);
-      pts.push({ x: h.x + home.offsetWidth / 2, y: h.y }); // top-centre of the badge
+      pts.push({ x: h.x + home.offsetWidth / 2, y: h.y });
 
       const d = buildPath(pts);
       reveal.setAttribute("d", d);
       track.setAttribute("d", d);
       progress.setAttribute("d", d);
 
-      len = reveal.getTotalLength();
+      len = Math.max(1, reveal.getTotalLength());
       gsap.set(reveal, {
         strokeDasharray: len,
         strokeDashoffset: reduceMotion ? 0 : len * (1 - state.p),
       });
 
-      // For each image: the progress at which the line arrives at it
       thresholds = circles.map((el) => {
         const o = posWithin(el, container);
         return Math.max(progressAtY(o.y + el.offsetHeight * 0.15), 0.002);
@@ -166,18 +136,25 @@ export default function ProductionProcess() {
 
     rebuild();
 
-    // Reduced motion: finished line, everything visible, no dot, no scroll animation
+    const ro = new ResizeObserver(() => {
+      rebuild();
+      ScrollTrigger.refresh();
+    });
+    ro.observe(container);
+
     if (reduceMotion) {
       gsap.set(dot, { autoAlpha: 0 });
       gsap.set(circles, { autoAlpha: 1 });
       window.addEventListener("resize", rebuild);
-      return () => window.removeEventListener("resize", rebuild);
+      return () => {
+        ro.disconnect();
+        window.removeEventListener("resize", rebuild);
+      };
     }
 
     const shown = circles.map(() => false);
 
     const ctx = gsap.context(() => {
-      // One paused fade-in tween per image; played/reversed as the line passes
       const fades = circles.map((el) =>
         gsap.fromTo(
           el,
@@ -189,8 +166,8 @@ export default function ProductionProcess() {
             duration: 0.9,
             ease: "power2.out",
             paused: true,
-          },
-        ),
+          }
+        )
       );
 
       gsap.to(state, {
@@ -198,17 +175,14 @@ export default function ProductionProcess() {
         ease: "none",
         scrollTrigger: {
           trigger: container,
-          // Functions are re-evaluated on every refresh (rotate / resize).
-          // Phones get a longer scroll range + more smoothing = a slower line.
           start: () => (window.innerWidth < 640 ? "top 80%" : "top 55%"),
           end: () => (window.innerWidth < 640 ? "bottom 60%" : "bottom 75%"),
-          scrub: window.innerWidth < 640 ? 2.2 : 1.5, // higher = slower, smoother
+          scrub: window.innerWidth < 640 ? 2.2 : 1.5,
         },
         onUpdate: () => {
           gsap.set(reveal, { strokeDashoffset: len * (1 - state.p) });
           placeDot(state.p);
 
-          // Fade each image in when the line reaches it (and out if you scroll back up)
           fades.forEach((tween, i) => {
             const reached = state.p >= thresholds[i];
             if (reached !== shown[i]) {
@@ -221,20 +195,20 @@ export default function ProductionProcess() {
       });
     }, container);
 
-    // Rebuild the line whenever ScrollTrigger refreshes (resize, rotation, fonts…)
     ScrollTrigger.addEventListener("refresh", rebuild);
     document.fonts?.ready.then(() => ScrollTrigger.refresh());
 
     return () => {
+      ro.disconnect();
       ScrollTrigger.removeEventListener("refresh", rebuild);
       ctx.revert();
     };
-  }, []);
+  }, [steps.length, stepsKey]);
+
+  if (steps.length === 0) return null;
 
   return (
     <section className="relative overflow-hidden bg-white py-20 sm:py-28">
-      {/* Exact Transparent Leaf Accents matching design locations */}
-      {/* Top Left Leaf */}
       <div className="pointer-events-none absolute left-0 top-[4%] w-16 sm:w-28 md:w-48 lg:w-56 opacity-30 md:opacity-90 z-0">
         <Image
           src="/images/crop4.png"
@@ -245,7 +219,6 @@ export default function ProductionProcess() {
         />
       </div>
 
-      {/* Mid Left Leaf */}
       <div className="pointer-events-none absolute left-0 top-[38%] w-16 sm:w-28 md:w-44 lg:w-52 opacity-30 md:opacity-90 z-0">
         <Image
           src="/images/crop5.png"
@@ -256,7 +229,6 @@ export default function ProductionProcess() {
         />
       </div>
 
-      {/* Mid Right Leaf */}
       <div className="pointer-events-none absolute right-0 top-[22%] w-20 sm:w-32 md:w-56 lg:w-64 opacity-30 md:opacity-90 z-0">
         <Image
           src="/images/crop3.png"
@@ -267,32 +239,19 @@ export default function ProductionProcess() {
         />
       </div>
 
-      {/* Bottom Right Leaf Cluster */}
-      {/* <div className="pointer-events-none absolute right-2 sm:right-6 md:right-10 bottom-[8%] w-20 sm:w-32 md:w-52 lg:w-60 opacity-30 md:opacity-90 z-0">
-        <Image
-          src="/images/crop6.png"
-          alt=""
-          width={100}
-          height={150}
-          className="object-contain object-right-bottom"
-        />
-      </div> */}
-
       <div className="container-px mx-auto max-w-5xl relative z-10">
-        {/* Section Heading */}
         <div className="text-center mb-12 sm:mb-20 md:mb-24">
           <h2 className="font-display text-2xl min-[380px]:text-3xl sm:text-4xl lg:text-5xl font-bold text-[#1E1E1E]">
-            Our Production Process
+            {data.heading}
           </h2>
-          <p className="mt-2 sm:mt-3 text-xs sm:text-base text-neutral-500 font-medium max-w-xl mx-auto">
-            From carefully selected ingredients to your kitchen.
-          </p>
+          {data.subtitle && (
+            <p className="mt-2 sm:mt-3 text-xs sm:text-base text-neutral-500 font-medium max-w-xl mx-auto">
+              {data.subtitle}
+            </p>
+          )}
         </div>
 
-        {/* Process Steps */}
         <div className="relative" ref={stepsRef}>
-          {/* Animated dotted curved line. Its path is generated in the effect from the
-              real position of each circle and the Home badge, so it always ends at Home. */}
           <svg
             ref={svgRef}
             className="absolute inset-0 w-full h-full pointer-events-none"
@@ -302,8 +261,6 @@ export default function ProductionProcess() {
             aria-hidden="true"
           >
             <defs>
-              {/* The mask is what gets "drawn" by scroll. Its stroke is thick so it
-                  fully covers the dotted line underneath. */}
               <mask
                 id="process-path-reveal"
                 maskUnits="userSpaceOnUse"
@@ -322,7 +279,6 @@ export default function ProductionProcess() {
               </mask>
             </defs>
 
-            {/* 1. Faint track: the full dotted route, always visible */}
             <path
               ref={trackRef}
               stroke="#D3C7B5"
@@ -331,7 +287,6 @@ export default function ProductionProcess() {
               vectorEffect="non-scaling-stroke"
             />
 
-            {/* 2. Saffron progress line: same dots, revealed progressively by the mask */}
             <g mask="url(#process-path-reveal)">
               <path
                 ref={progressRef}
@@ -343,26 +298,22 @@ export default function ProductionProcess() {
             </g>
           </svg>
 
-          {/* 3. Travelling dot at the tip of the line */}
           <div
             ref={dotRef}
             aria-hidden="true"
             className="pointer-events-none absolute left-0 top-0 -ml-1.5 -mt-1.5 h-3 w-3 sm:-ml-2 sm:-mt-2 sm:h-4 sm:w-4 rounded-full bg-[#E08A12] shadow-[0_0_0_3px_rgba(224,138,18,0.25),0_0_12px_3px_rgba(224,138,18,0.45)] sm:shadow-[0_0_0_4px_rgba(224,138,18,0.25),0_0_16px_4px_rgba(224,138,18,0.45)]"
           />
 
-          {/* Steps List */}
           <div className="flex flex-col gap-8 sm:gap-16 md:gap-24 relative z-10">
-            {STEPS.map((step, idx) => {
-              const isLeft = step.side === "left";
+            {steps.map((step, idx) => {
+              const isLeft = idx % 2 === 0;
               return (
-                <div key={step.title} className="flex flex-col items-center">
+                <div key={step.id || `${step.title}-${idx}`} className="flex flex-col items-center">
                   <div
-                    className={`w-full flex flex-row items-center justify-between gap-3 sm:gap-8 md:gap-10 ${
+                    className={`w-full flex items-center justify-between gap-3 sm:gap-8 md:gap-10 ${
                       isLeft ? "flex-row" : "flex-row-reverse"
                     }`}
                   >
-                    {/* Circle Image Side — fades in when the dotted line reaches it.
-                        opacity-0 prevents a flash before GSAP takes over. */}
                     <div
                       ref={(el) => {
                         circleRefs.current[idx] = el;
@@ -371,8 +322,8 @@ export default function ProductionProcess() {
                     >
                       <div className="relative w-28 h-28 min-[400px]:w-36 min-[400px]:h-36 sm:w-52 sm:h-52 md:w-60 md:h-60 rounded-full overflow-hidden shadow-md border-4 border-white ring-1 ring-black/5 group flex-shrink-0 transition-transform duration-500 hover:scale-105">
                         <Image
-                          src={step.image}
-                          alt={step.title}
+                          src={step.imageUrl}
+                          alt={step.imageAlt || step.title}
                           fill
                           sizes="(min-width: 768px) 240px, (min-width: 400px) 144px, 112px"
                           className="object-cover transition-transform duration-700 group-hover:scale-110"
@@ -380,16 +331,13 @@ export default function ProductionProcess() {
                       </div>
                     </div>
 
-                    {/* Text Description Side */}
                     <div
                       className={`w-1/2 rounded-lg bg-white/75 py-1 sm:bg-transparent sm:py-0 ${
-                        isLeft
-                          ? "text-left pl-1 sm:pl-4"
-                          : "text-left pr-1 sm:pr-4"
+                        isLeft ? "text-left pl-1 sm:pl-4" : "text-left pr-1 sm:pr-4"
                       }`}
                     >
                       <span className="inline-block text-[11px] sm:text-xs font-bold uppercase tracking-wider text-brand-orange mb-1">
-                        Step 0{idx + 1}
+                        Step {String(idx + 1).padStart(2, "0")}
                       </span>
                       <h3 className="font-display text-base sm:text-xl font-bold text-[#1E1E1E] leading-snug">
                         {step.title}
@@ -403,7 +351,6 @@ export default function ProductionProcess() {
               );
             })}
 
-            {/* End Point: Home Icon Badge — the dotted line stops at its top edge */}
             <div className="flex flex-col items-center justify-center pt-4 md:pt-8">
               <div
                 ref={homeRef}
@@ -424,7 +371,7 @@ export default function ProductionProcess() {
                 </svg>
               </div>
               <span className="mt-3 font-display text-xs sm:text-sm font-bold tracking-widest text-[#7C6853] uppercase">
-                HOME
+                {data.endBadgeLabel || "HOME"}
               </span>
             </div>
           </div>

@@ -4,16 +4,23 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
+import type { NavLinkItem } from "@/lib/content/types";
 
-const NAV_LINKS = [
-  { label: "Home", href: "/" },
-  { label: "About Us", href: "/about" },
-  { label: "Products", href: "/products" },
-  { label: "Testimonials", href: "/testimonials" },
-  { label: "Contact Us", href: "/contact" },
-];
+interface HeaderProps {
+  logoUrl: string;
+  logoAlt: string;
+  navLinks: NavLinkItem[];
+  ctaLabel: string;
+  ctaHref: string;
+}
 
-export default function Header() {
+export default function Header({
+  logoUrl,
+  logoAlt,
+  navLinks,
+  ctaLabel,
+  ctaHref,
+}: HeaderProps) {
   const [open, setOpen] = useState(false);
   const [visible, setVisible] = useState(true);
   const lastScrollY = useRef(0);
@@ -48,8 +55,8 @@ export default function Header() {
         <div className="flex items-center justify-start shrink-0">
           <Link href="/" className="inline-flex items-center py-1">
             <Image
-              src="/images/logo.png"
-              alt="Sunaulo Jyoti"
+              src={logoUrl}
+              alt={logoAlt}
               width={240}
               height={110}
               priority
@@ -58,9 +65,9 @@ export default function Header() {
           </Link>
         </div>
 
-        {/* Center: Nav links (Single line, whitespace-nowrap, centered as a group) */}
+        {/* Center: Nav links */}
         <nav className="hidden items-center justify-center gap-4 min-[1150px]:gap-6 xl:gap-8 lg:flex whitespace-nowrap px-4">
-          {NAV_LINKS.map((link) => {
+          {navLinks.map((link) => {
             const isActive =
               link.href === "/"
                 ? pathname === "/"
@@ -68,7 +75,7 @@ export default function Header() {
 
             return (
               <Link
-                key={link.href}
+                key={`${link.href}-${link.label}`}
                 href={link.href}
                 className={`pb-1 text-xs font-semibold uppercase tracking-wider whitespace-nowrap transition-colors ${
                   isActive
@@ -82,13 +89,13 @@ export default function Header() {
           })}
         </nav>
 
-        {/* Far Right: Shop Now & Mobile Hamburger */}
+        {/* Far Right: CTA & Mobile Hamburger */}
         <div className="flex items-center justify-end shrink-0 gap-3">
           <Link
-            href="/products"
+            href={ctaHref}
             className="hidden rounded-full bg-brand-orange px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-orange-dark shadow-sm whitespace-nowrap lg:inline-flex"
           >
-            Shop Now
+            {ctaLabel}
           </Link>
 
           <button
@@ -124,7 +131,7 @@ export default function Header() {
       {open && (
         <div className="border-t border-black/5 bg-white shadow-lg lg:hidden">
           <nav className="container-px mx-auto flex max-w-7xl flex-col gap-1.5 py-4">
-            {NAV_LINKS.map((link) => {
+            {navLinks.map((link) => {
               const isActive =
                 link.href === "/"
                   ? pathname === "/"
@@ -132,7 +139,7 @@ export default function Header() {
 
               return (
                 <Link
-                  key={link.href}
+                  key={`${link.href}-${link.label}`}
                   href={link.href}
                   onClick={() => setOpen(false)}
                   className={`flex items-center min-h-[44px] rounded-lg px-3 py-2 text-xs font-semibold uppercase tracking-widest transition-colors ${

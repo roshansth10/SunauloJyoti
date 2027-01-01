@@ -4,11 +4,14 @@ import Image from "next/image";
 import { useRef } from "react";
 import { useScrollReveal } from "@/hooks/useScrollReveal";
 import { useTextReveal } from "@/hooks/useTextReveal";
+import type { LifestyleData } from "@/lib/content/types";
 
-export default function Lifestyle() {
+export default function Lifestyle({ data }: { data: LifestyleData }) {
   const sectionRef = useRef<HTMLElement>(null);
   useScrollReveal(sectionRef);
   useTextReveal(sectionRef);
+
+  if (!data.imageUrl) return null;
 
   return (
     <section
@@ -22,8 +25,8 @@ export default function Lifestyle() {
             className="relative aspect-[16/9] w-full sm:aspect-[21/9]"
           >
             <Image
-              src="/images/lifestyle-cooking.jpg"
-              alt="A home cook preparing a dish with Sunaulo Jyoti spices"
+              src={data.imageUrl}
+              alt={data.imageAlt}
               fill
               sizes="100vw"
               className="object-cover"

@@ -1,12 +1,18 @@
 import Link from "next/link";
+import { buildWhatsAppUrl } from "@/lib/content/links";
 
-const WHATSAPP_NUMBER = "9869246570";
-const WHATSAPP_MESSAGE = "Hey, I would like to know about some of your products";
+interface WhatsAppButtonProps {
+  whatsappDigits: string;
+  message: string;
+}
 
-export default function WhatsAppButton() {
+export default function WhatsAppButton({
+  whatsappDigits,
+  message,
+}: WhatsAppButtonProps) {
   return (
     <Link
-      href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(WHATSAPP_MESSAGE)}`}
+      href={buildWhatsAppUrl(whatsappDigits, message)}
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Chat on WhatsApp"

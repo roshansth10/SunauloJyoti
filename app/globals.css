@@ -6,12 +6,12 @@ html {
   scroll-behavior: auto;
 }
 
-body {
-  @apply text-brand-dark antialiased overflow-x-hidden;
+.site-shell {
+  overflow-x: clip;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  [data-reveal] {
+  .site-shell [data-reveal] {
     opacity: 0;
   }
 }

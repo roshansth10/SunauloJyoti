@@ -4,29 +4,9 @@ import { useRef } from "react";
 import SectionHeading from "@/components/ui/SectionHeading";
 import { useScrollReveal } from "@/hooks/useScrollReveal";
 import { useTextReveal } from "@/hooks/useTextReveal";
+import type { WhyChooseData } from "@/lib/content/types";
 
-const FEATURES = [
-  {
-    icon: "🏆",
-    title: "Premium Quality",
-    description: "Carefully selected spices for unmatched freshness and quality.",
-    bg: "bg-card-yellow",
-  },
-  {
-    icon: "🌿",
-    title: "Authentic Taste",
-    description: "Rich, aromatic blends that elevate every meal.",
-    bg: "bg-card-blue",
-  },
-  {
-    icon: "🧼",
-    title: "Hygienically Processed",
-    description: "Packed with care to ensure purity, freshness, and safety.",
-    bg: "bg-card-pink",
-  },
-];
-
-export default function WhyChooseUs() {
+export default function WhyChooseUs({ data }: { data: WhyChooseData }) {
   const sectionRef = useRef<HTMLElement>(null);
   useScrollReveal(sectionRef);
   useTextReveal(sectionRef);
@@ -39,18 +19,16 @@ export default function WhyChooseUs() {
       <div className="container-px mx-auto max-w-7xl">
         <SectionHeading
           align="center"
-          title="Why Choose Jyoti Foods?"
-          description="Delivering pure, authentic spices crafted with quality, freshness, and tradition in every pack."
+          title={data.title}
+          description={data.description}
         />
 
         <div className="mt-10 sm:mt-12 grid gap-5 sm:gap-6 grid-cols-1 md:grid-cols-3">
-          {FEATURES.map((feature) => (
-            <div
-              key={feature.title}
-              data-reveal="card"
-              className="h-full"
-            >
-              <div className={`h-full rounded-xl2 p-6 sm:p-7 lg:p-8 transition-transform duration-300 hover:-translate-y-1 ${feature.bg}`}>
+          {data.features.map((feature, idx) => (
+            <div key={`${feature.title}-${idx}`} data-reveal="card" className="h-full">
+              <div
+                className={`h-full rounded-xl2 p-6 sm:p-7 lg:p-8 transition-transform duration-300 hover:-translate-y-1 ${feature.bgClass}`}
+              >
                 <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-xl shadow-sm">
                   {feature.icon}
                 </span>

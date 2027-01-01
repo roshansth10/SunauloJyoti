@@ -30,7 +30,7 @@ const CARD = {
 
 const STAGGER = 0.15;
 
-export function useScrollReveal(scopeRef: RefObject<HTMLElement>) {
+export function useScrollReveal(scopeRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const scope = scopeRef.current;
     if (!scope) return;

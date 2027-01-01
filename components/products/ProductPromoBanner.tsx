@@ -4,18 +4,26 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRef } from "react";
 import { useReveal } from "@/hooks/useReveal";
+import { buildWhatsAppUrl } from "@/lib/content/links";
+import type { SharedOfferData } from "@/lib/content/types";
 
-export default function ProductPromoBanner() {
+export default function ProductPromoBanner({
+  offer,
+  whatsappDigits,
+}: {
+  offer: SharedOfferData;
+  whatsappDigits: string;
+}) {
   const ref = useRef<HTMLElement>(null);
   useReveal(ref);
 
-  const whatsappHref = `https://wa.me/9869246570?text=${encodeURIComponent(
-    "Hello Sunaulo Jyoti, I would like to claim 20% off for my first online order!"
-  )}`;
+  const whatsappHref = buildWhatsAppUrl(whatsappDigits, offer.whatsappMessage);
 
   return (
-    <section ref={ref} className="relative overflow-hidden bg-gradient-to-r from-[#FDEBA2] via-[#FEF0B2] to-[#FCE89B] py-8 sm:py-11 border-b border-amber-200/60 shadow-xs">
-      {/* Decorative Image 10: Bigger, pinned to the very edgest top-left part */}
+    <section
+      ref={ref}
+      className="relative overflow-hidden bg-gradient-to-r from-[#FDEBA2] via-[#FEF0B2] to-[#FCE89B] py-8 sm:py-11 border-b border-amber-200/60 shadow-xs"
+    >
       <div className="pointer-events-none absolute -top-1 -left-1 z-10">
         <Image
           src="/images/Product Img/image 10.png"
@@ -28,7 +36,6 @@ export default function ProductPromoBanner() {
         />
       </div>
 
-      {/* Decorative Image 26: Spices arrangement on the far right edge */}
       <div className="pointer-events-none absolute -bottom-1 right-0 z-10 flex items-end justify-end">
         <Image
           src="/images/Product Img/image 26.png"
@@ -41,10 +48,8 @@ export default function ProductPromoBanner() {
         />
       </div>
 
-      {/* Centered Promo Content with images 56 & 55 positioned as in design */}
       <div className="container-px relative z-20 mx-auto flex max-w-7xl flex-col items-center justify-center text-center">
         <div className="relative inline-block">
-          {/* Decorative Image 56: Leaf sprig placed at the left */}
           <div className="pointer-events-none absolute -left-12 sm:-left-20 md:-left-28 top-1 sm:top-2 z-10">
             <Image
               src="/images/Product Img/image 56.png"
@@ -56,7 +61,6 @@ export default function ProductPromoBanner() {
             />
           </div>
 
-          {/* Decorative Image 55: Small leaf/seed placed a bit down and further to the right */}
           <div className="pointer-events-none absolute -right-20 sm:-right-32 md:-right-44 top-8 sm:top-10 md:top-12 z-10">
             <Image
               src="/images/Product Img/image 55.png"
@@ -68,12 +72,17 @@ export default function ProductPromoBanner() {
             />
           </div>
 
-          {/* Offer text: bold 20% OFF and slightly dimmer FOR FIRST ONLINE ORDER */}
-          <h2 data-reveal="heading" className="opacity-0 font-display text-2xl font-bold tracking-tight text-brand-dark sm:text-3xl md:text-[34px]">
-            20% OFF
+          <h2
+            data-reveal="heading"
+            className="opacity-0 font-display text-2xl font-bold tracking-tight text-brand-dark sm:text-3xl md:text-[34px]"
+          >
+            {offer.headline}
           </h2>
-          <p data-reveal="text" className="opacity-0 mt-1 font-display text-xs font-semibold text-black sm:text-sm md:text-base">
-            For First Online Order
+          <p
+            data-reveal="text"
+            className="opacity-0 mt-1 font-display text-xs font-semibold text-black sm:text-sm md:text-base"
+          >
+            {offer.subheadline}
           </p>
         </div>
 
@@ -84,7 +93,7 @@ export default function ProductPromoBanner() {
             rel="noopener noreferrer"
             className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-brand-orange px-6 py-2 text-xs sm:min-h-0 sm:text-sm font-semibold text-white shadow-sm transition-all hover:bg-brand-orange-dark active:scale-95"
           >
-            Order Now
+            {offer.productsCtaLabel}
           </Link>
         </div>
       </div>

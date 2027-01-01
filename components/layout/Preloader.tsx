@@ -1,20 +1,76 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 
 type PreloaderState = "prompt" | "playing" | "fading" | "closed";
 
-export default function Preloader() {
+interface PreloaderProps {
+  logoUrl?: string;
+  logoAlt?: string;
+  title?: string;
+  subtitle?: string;
+  enterWithSoundLabel?: string;
+  enterMutedLabel?: string;
+  skipLabel?: string;
+  videoUrl?: string;
+}
+
+export default function Preloader({
+  logoUrl = "/images/logo.png",
+  logoAlt = "Sunaulo Jyoti Logo",
+  title = "SUNAULO JYOTI",
+  subtitle = "Authentic Nepali Spices • Est. 2008",
+  enterWithSoundLabel = "Enter with experience",
+  enterMutedLabel = "Enter without Sound",
+  skipLabel = "Skip directly to website",
+  videoUrl = "/Pre Loader/trial 4.mp4",
+}: PreloaderProps) {
   const [state, setState] = useState<PreloaderState>("prompt");
   const [isMuted, setIsMuted] = useState(false);
   const [progress, setProgress] = useState(0);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const bgVideoRef = useRef<HTMLVideoElement>(null);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMutedRef = useRef(false);
 
-  // Lock scroll while preloader is active
+  const encodedVideoUrl = encodeURI(videoUrl);
+
+  const handleDismiss = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    setState("fading");
+
+    if (videoRef.current && !videoRef.current.muted) {
+      const v = videoRef.current;
+      const fadeStep = v.volume / 8;
+      const vInt = setInterval(() => {
+        if (!v) {
+          clearInterval(vInt);
+          return;
+        }
+        if (v.volume - fadeStep <= 0.05) {
+          v.volume = 0;
+          clearInterval(vInt);
+        } else {
+          v.volume -= fadeStep;
+        }
+      }, 40);
+    }
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("sunaulo:preloader-finished", {
+          detail: { withSound: !isMutedRef.current },
+        })
+      );
+    }
+
+    setTimeout(() => {
+      setState("closed");
+    }, 700);
+  }, []);
+
   useEffect(() => {
     if (state !== "closed") {
       const originalOverflow = document.body.style.overflow;
@@ -25,7 +81,6 @@ export default function Preloader() {
     }
   }, [state]);
 
-  // Safety fallback: once playing, dismiss after 11 seconds if not already finished
   useEffect(() => {
     if (state === "playing") {
       timerRef.current = setTimeout(() => {
@@ -36,10 +91,11 @@ export default function Preloader() {
         if (timerRef.current) clearTimeout(timerRef.current);
       };
     }
-  }, [state]);
+  }, [state, handleDismiss]);
 
   const handleStart = (withSound: boolean) => {
     setIsMuted(!withSound);
+    isMutedRef.current = !withSound;
     setState("playing");
 
     if (typeof window !== "undefined") {
@@ -60,6 +116,7 @@ export default function Preloader() {
           if (withSound && videoRef.current) {
             videoRef.current.muted = true;
             setIsMuted(true);
+            isMutedRef.current = true;
             videoRef.current.play().catch(() => handleDismiss());
           }
         });
@@ -70,42 +127,6 @@ export default function Preloader() {
       bgVideoRef.current.currentTime = 0;
       bgVideoRef.current.play().catch(() => {});
     }
-  };
-
-  const handleDismiss = () => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    setState("fading");
-
-    // Softly fade down video audio if unmuted
-    if (videoRef.current && !videoRef.current.muted) {
-      const v = videoRef.current;
-      const fadeStep = v.volume / 8;
-      const vInt = setInterval(() => {
-        if (!v) {
-          clearInterval(vInt);
-          return;
-        }
-        if (v.volume - fadeStep <= 0.05) {
-          v.volume = 0;
-          clearInterval(vInt);
-        } else {
-          v.volume -= fadeStep;
-        }
-      }, 40);
-    }
-
-    // Trigger background music (ambient-passing) to start at full volume
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("sunaulo:preloader-finished", {
-          detail: { withSound: !isMuted },
-        })
-      );
-    }
-
-    setTimeout(() => {
-      setState("closed");
-    }, 700);
   };
 
   const handleTimeUpdate = () => {
@@ -125,6 +146,7 @@ export default function Preloader() {
       const nextMuted = !isMuted;
       videoRef.current.muted = nextMuted;
       setIsMuted(nextMuted);
+      isMutedRef.current = nextMuted;
     }
   };
 
@@ -139,11 +161,10 @@ export default function Preloader() {
         state === "fading" ? "opacity-0 scale-105 pointer-events-none" : "opacity-100 scale-100"
       }`}
     >
-      {/* Background ambient video mirror: fills whole screen on mobile and desktop without black letterboxing */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none select-none">
         <video
           ref={bgVideoRef}
-          src="/Pre%20Loader/trial%204.mp4"
+          src={encodedVideoUrl}
           autoPlay
           muted
           playsInline
@@ -155,7 +176,6 @@ export default function Preloader() {
         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/75" />
       </div>
 
-      {/* Main Video presentation: properly responsive across mobile portrait and desktop screens */}
       <div className="relative z-20 w-full h-full flex items-center justify-center p-0">
         <video
           ref={videoRef}
@@ -169,37 +189,31 @@ export default function Preloader() {
             state === "playing" ? "opacity-100" : "opacity-25"
           }`}
         >
-          <source src="/Pre%20Loader/trial%204.mp4" type="video/mp4" />
-          <source src="/Pre Loader/trial 4.mp4" type="video/mp4" />
+          <source src={encodedVideoUrl} type="video/mp4" />
         </video>
       </div>
 
-      {/* STEP 1: WELCOME & SOUND PREFERENCE PROMPT (Mobile-optimized) */}
       {state === "prompt" && (
         <div className="absolute inset-0 z-40 flex items-center justify-center p-4 sm:p-6 bg-[#0d0905]/80 backdrop-blur-md overflow-y-auto">
           <div className="relative max-w-sm sm:max-w-md w-full flex flex-col items-center text-center my-auto animate-preloader-in">
-            {/* Brand Logo */}
             <div className="relative w-20 h-20 sm:w-28 sm:h-28 mb-3.5 sm:mb-5 drop-shadow-[0_10px_25px_rgba(232,137,12,0.4)]">
               <Image
-                src="/images/logo.png"
-                alt="Sunaulo Jyoti Logo"
+                src={logoUrl}
+                alt={logoAlt}
                 fill
                 priority
                 className="object-contain"
               />
             </div>
 
-            {/* Brand Titles */}
             <h1 className="font-display text-xl min-[380px]:text-2xl sm:text-3xl lg:text-4xl font-bold text-amber-100 tracking-wide mb-1.5 drop-shadow-md">
-              SUNAULO JYOTI
+              {title}
             </h1>
             <p className="text-amber-200/75 text-[11px] sm:text-xs tracking-widest uppercase mb-6 sm:mb-8 font-medium">
-              Authentic Nepali Spices • Est. 2008
+              {subtitle}
             </p>
 
-            {/* Prompt Buttons - Stacked on mobile, side-by-side on tablet/desktop */}
             <div className="w-full flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-3.5">
-              {/* Button 1: Enter with experience */}
               <button
                 onClick={() => handleStart(true)}
                 type="button"
@@ -208,10 +222,9 @@ export default function Preloader() {
                 <svg className="w-5 h-5 text-amber-100 group-hover:scale-110 transition-transform shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
                 </svg>
-                <span>Enter with experience</span>
+                <span>{enterWithSoundLabel}</span>
               </button>
 
-              {/* Button 2: Enter without Sound */}
               <button
                 onClick={() => handleStart(false)}
                 type="button"
@@ -221,28 +234,24 @@ export default function Preloader() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
                 </svg>
-                <span>Enter without Sound</span>
+                <span>{enterMutedLabel}</span>
               </button>
             </div>
 
-            {/* Direct Skip option */}
             <button
               onClick={handleDismiss}
               type="button"
               className="mt-5 sm:mt-6 text-xs text-amber-200/60 hover:text-amber-200 transition-colors underline underline-offset-4 cursor-pointer py-1"
             >
-              Skip directly to website
+              {skipLabel}
             </button>
           </div>
         </div>
       )}
 
-      {/* STEP 2: ACTIVE LOADER CONTROLS (Mobile responsive touch buttons) */}
       {state === "playing" && (
         <>
-          {/* Top Floating Controls */}
           <div className="absolute top-3 right-3 sm:top-6 sm:right-6 z-30 flex items-center gap-2 sm:gap-3">
-            {/* Sound Toggle */}
             <button
               onClick={toggleSound}
               type="button"
@@ -267,7 +276,6 @@ export default function Preloader() {
               )}
             </button>
 
-            {/* Skip Button */}
             <button
               onClick={handleDismiss}
               type="button"
@@ -281,7 +289,6 @@ export default function Preloader() {
             </button>
           </div>
 
-          {/* Bottom Golden Progress Bar */}
           <div className="absolute bottom-0 left-0 right-0 h-1 sm:h-1.5 bg-white/10 z-30">
             <div
               className="h-full bg-gradient-to-r from-amber-600 via-amber-400 to-amber-500 transition-all duration-150 ease-out"

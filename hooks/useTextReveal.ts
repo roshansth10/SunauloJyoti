@@ -16,7 +16,7 @@ const HEADING_SELECTOR = 'h1, h2, h3, [data-split="heading"]';
 const PARAGRAPH_SELECTOR = 'p, [data-split="lines"]';
 
 export function useTextReveal(
-  scopeRef: RefObject<HTMLElement>,
+  scopeRef: RefObject<HTMLElement | null>,
   options: TextRevealOptions = {},
 ) {
   useEffect(() => {
